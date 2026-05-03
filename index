@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Run, wolves!</title>
+<style>
+  body { margin:0; background:black; color:white; text-align:center; }
+  canvas { display:block; margin:auto; background:#111; }
+</style>
+</head>
+<body>
+
+<canvas id="game" width="400" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// =====================
+// 状態
+// =====================
+let state = "title";
+
+// =====================
+// プレイヤー
+// =====================
+const player = {
+  x: 180,
+  y: 550,
+  size: 30,
+  speed: 5
+};
+
+// =====================
+// 入力
+// =====================
+const keys = {};
+document.addEventListener("keydown", e => {
+  keys[e.code] = true;
+
+  if (state === "title" && e.code === "Space") {
+    state = "play";
+  }
+
+  if ((state === "gameover" || state === "clear") && e.code === "KeyR") {
+    location.reload();
+  }
+});
+document.addEventListener("keyup", e => keys[e.code] = false);
+
+// =====================
+// 弾
+// =====================
+let bullets = [];
+
+function shoot() {
+  bullets.push({
+    x: player.x + player.size/2 - 5,
+    y: player.y,
+    size: 20,
+    speed: 6
+  });
+}
+
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && state === "play") shoot();
+});
+
+// =====================
+// 敵
+// =====================
+let items = [];
+const safeChars = ["旺", "泰", "蒙"];
+
+let score = 0;
+
+// =====================
+// 傳の出現率
+// =====================
+function getDangerRate() {
+  if (score >= 200) return 0.6; // もっと増える
+  if (score >= 100) return 0.35; // 増える
+  return 0.15; // 通常
+}
+
+// =====================
+// スポーン
+// =====================
+function spawnItem() {
+  let r = Math.random();
+
+  let char;
+
+  if (r < getDangerRate()) {
+    char = "傳";
+  } else {
+    char = safeChars[Math.floor(Math.random() * safeChars.length)];
+  }
+
+  items.push({
+    x: Math.random() * 360,
+    y: -20,
+    char: char,
+    size: 30,
+    speed: 2 + Math.random() * 2
+  });
+}
+
+// =====================
+// 当たり判定
+// =====================
+function hit(a, b) {
+  return (
+    a.x < b.x + b.size &&
+    a.x + a.size > b.x &&
+    a.y < b.y + b.size &&
+    a.y + a.size > b.y
+  );
+}
+
+// =====================
+// 更新
+// =====================
+function update() {
+  if (state !== "play") return;
+
+  // 移動
+  if (keys["ArrowLeft"]) player.x -= player.speed;
+  if (keys["ArrowRight"]) player.x += player.speed;
+  player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
+
+  // 弾
+  bullets.forEach((b, i) => {
+    b.y -= b.speed;
+    if (b.y < 0) bullets.splice(i,1);
+  });
+
+  // 敵
+  items.forEach((it, i) => {
+    it.y += it.speed;
+
+    // プレイヤー接触
+    if (hit(player, it)) {
+      if (it.char === "傳") {
+        state = "gameover";
+      } else {
+        score += 10;
+        items.splice(i,1);
+      }
+    }
+
+    // 弾衝突
+    bullets.forEach((b, j) => {
+      if (hit(b, it)) {
+
+        if (it.char === "傳") {
+          state = "gameover";
+          return;
+        }
+
+        score += 10;
+        items.splice(i,1);
+        bullets.splice(j,1);
+      }
+    });
+
+    if (it.y > canvas.height) items.splice(i,1);
+  });
+
+  // 生成
+  if (Math.random() < 0.03) spawnItem();
+
+  // クリア
+  if (score >= 300) {
+    state = "clear";
+  }
+}
+
+// =====================
+// 描画
+// =====================
+function draw() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // タイトル
+if (state === "title") {
+  ctx.fillStyle = "white";
+  ctx.font = "40px sans-serif";
+  ctx.fillText("Run, wolves!", 95, 260);
+
+  // サブタイトル
+  ctx.font = "16px sans-serif";
+  ctx.fillText("旺・泰・蒙は撃ってもぶつかってもOK", 85, 320);
+  ctx.fillStyle = "red";
+  ctx.fillText("傳は撃ってもぶつかっても即死", 100, 350);
+  ctx.fillStyle = "white";
+  ctx.fillText("300点でクリア", 150, 380);
+  ctx.fillStyle = "white";
+  ctx.font = "20px sans-serif";
+  ctx.fillText("SPACEでスタート", 125, 450);
+  ctx.font = "20px sans-serif";
+  ctx.fillText("左右矢印で移動", 120, 490);
+  return;
+}
+
+  // プレイヤー
+  ctx.fillStyle = "cyan";
+  ctx.fillRect(player.x, player.y, player.size, player.size);
+
+  // 弾
+  ctx.font = "20px sans-serif";
+  bullets.forEach(b => {
+    ctx.fillText("💓", b.x, b.y);
+  });
+
+  // 敵
+  ctx.font = "28px serif";
+  items.forEach(it => {
+    ctx.fillStyle = (it.char === "傳") ? "red" : "lime";
+    ctx.fillText(it.char, it.x, it.y);
+  });
+
+  // スコア
+  ctx.fillStyle = "white";
+  ctx.font = "18px sans-serif";
+  ctx.fillText("SCORE: " + score, 10, 25);
+
+  // GAME OVER
+  if (state === "gameover") {
+    ctx.fillStyle = "rgba(0,0,0,0.7)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle = "red";
+    ctx.font = "40px sans-serif";
+    ctx.fillText("GAME OVER", 60, 300);
+  }
+
+  // CLEAR
+  if (state === "clear") {
+    ctx.fillStyle = "rgba(0,0,0,0.7)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle = "yellow";
+    ctx.font = "40px sans-serif";
+    ctx.fillText("CLEAR!", 130, 300);
+  }
+}
+
+// =====================
+// ループ
+// =====================
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
